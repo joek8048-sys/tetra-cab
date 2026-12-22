@@ -1,95 +1,159 @@
 package com.tetracab.app
 
-import android.app.Activity
 import android.os.Bundle
-import android.content.Intent
-import android.net.Uri
-import android.graphics.Color
-import android.graphics.Typeface
-import android.view.Gravity
-import android.widget.*
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-class MainActivity : Activity() {
-    private val adminWhatsApp = "2347032073842"
-    private lateinit var name: EditText
-    private lateinit var phone: EditText
-    private lateinit var pickup: EditText
-    private lateinit var destination: EditText
-    private lateinit var date: EditText
-    private lateinit var time: EditText
-    private lateinit var passengers: EditText
-    private lateinit var notes: EditText
-    private lateinit var service: Spinner
+private val Ink = Color(0xFF111111)
+private val Gold = Color(0xFFD6AD55)
 
+data class Ride(
+    val passenger: String, val phone: String, val pickup: String,
+    val destination: String, val note: String, var driver: String = "Not assigned",
+    var status: String = "New booking"
+)
+
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.BLACK
-        val scroll = ScrollView(this)
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 28)
-            setBackgroundColor(Color.rgb(248,248,248))
-        }
-        scroll.addView(layout)
-        layout.addView(TextView(this).apply {
-            text = "TETRA CAB SERVICE"; textSize = 25f
-            setTextColor(Color.BLACK); setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
-        })
-        layout.addView(TextView(this).apply {
-            text = "Book a ride in Ekpoma and beyond\nYour Journey, Our Priority"
-            textSize = 15f; gravity = Gravity.CENTER; setTextColor(Color.DKGRAY); setPadding(0,8,0,18)
-        })
-        label(layout, "Service required")
-        service = Spinner(this)
-        service.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("Regular pickup / drop-off","Airport pickup / drop-off","Wedding or event","Burial","Interstate travel","Vehicle rental","School runs","Personal driver"))
-        layout.addView(service)
-        name = input(layout, "Passenger full name", "Enter your name")
-        phone = input(layout, "Phone / WhatsApp number", "e.g. 08012345678")
-        pickup = input(layout, "Pickup location", "Where should we pick you up?")
-        destination = input(layout, "Destination", "Where are you going?")
-        date = input(layout, "Pickup date", "e.g. 24 December 2026")
-        time = input(layout, "Pickup time", "e.g. 8:30 AM")
-        passengers = input(layout, "Number of passengers", "e.g. 2")
-        notes = input(layout, "Additional details (optional)", "Luggage, return trip, special instructions")
-        layout.addView(Button(this).apply {
-            text = "SEND RIDE REQUEST"; setTextColor(Color.WHITE); setBackgroundColor(Color.BLACK)
-            setOnClickListener { sendRequest() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 20 })
-        layout.addView(TextView(this).apply {
-            text = "Your request goes to TETRA CAB SERVICE. We will contact you to confirm the ride and assign a driver."
-            textSize = 13f; gravity = Gravity.CENTER; setTextColor(Color.DKGRAY); setPadding(8,18,8,0)
-        })
-        setContentView(scroll)
+        setContent { TetraApp() }
     }
+}
 
-    private fun label(parent: LinearLayout, title: String) {
-        parent.addView(TextView(this).apply {
-            text = title; textSize = 14f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.DKGRAY); setPadding(0,12,0,4)
-        })
-    }
-    private fun input(parent: LinearLayout, title: String, hintText: String): EditText {
-        label(parent, title)
-        return EditText(this).also {
-            it.hint = hintText; it.textSize = 15f; it.setPadding(14,10,14,10)
-            it.setBackgroundColor(Color.WHITE); parent.addView(it, LinearLayout.LayoutParams(-1, -2))
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TetraApp() {
+    var tab by remember { mutableStateOf("Book a ride") }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var pickup by remember { mutableStateOf("") }
+    var destination by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    val rides = remember { mutableStateListOf<Ride>() }
+    val drivers = listOf("Driver 1", "Driver 2", "Driver 3")
+    var selectedRide by remember { mutableIntStateOf(-1) }
+
+    MaterialTheme(
+        colorScheme = lightColorScheme(primary = Ink, secondary = Gold, background = Color(0xFFF6F6F6))
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("TETRA CAB", fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                            Text("YOUR JOURNEY, OUR PRIORITY", fontSize = 10.sp, color = Color.Gray)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = Color.White) {
+                    listOf("Book a ride", "Admin", "Driver").forEach { item ->
+                        NavigationBarItem(
+                            selected = tab == item, onClick = { tab = item },
+                            icon = { Text(if (item == "Book a ride") "🚕" else if (item == "Admin") "⚙" else "🚗") },
+                            label = { Text(item) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(
+                Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (tab) {
+                    "Book a ride" -> {
+                        Text("Where would you like to go?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Request a pickup in Ekpoma. TETRA will confirm your driver.")
+                        OutlinedTextField(name, { name = it }, label = { Text("Passenger full name") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(pickup, { pickup = it }, label = { Text("Pickup location") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(destination, { destination = it }, label = { Text("Destination") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(note, { note = it }, label = { Text("Extra details (optional)") }, modifier = Modifier.fillMaxWidth())
+                        Button(
+                            onClick = {
+                                if (name.isBlank() || phone.isBlank() || pickup.isBlank() || destination.isBlank()) {
+                                    message = "Please complete your name, phone, pickup and destination."
+                                } else {
+                                    rides.add(Ride(name.trim(), phone.trim(), pickup.trim(), destination.trim(), note.trim()))
+                                    message = "Booking request saved on this device. Contact TETRA to confirm."
+                                    name = ""; phone = ""; pickup = ""; destination = ""; note = ""
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Ink)
+                        ) { Text("REQUEST A RIDE", color = Color.White, fontWeight = FontWeight.Bold) }
+                        if (message.isNotBlank()) Text(message, color = Ink)
+                        InfoCard("Need help?", "Call or WhatsApp TETRA CAB SERVICE: 070 32 07 38 42")
+                    }
+                    "Admin" -> {
+                        Text("Booking control", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Demo admin view. New requests appear below on this device.")
+                        Text("Total requests: ${rides.size}", fontWeight = FontWeight.Bold)
+                        if (rides.isEmpty()) InfoCard("No bookings yet", "Passenger requests submitted in the booking tab will appear here.")
+                        rides.forEachIndexed { index, ride ->
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text(ride.passenger, fontWeight = FontWeight.Bold)
+                                    Text("Phone: ${ride.phone}")
+                                    Text("Pickup: ${ride.pickup}")
+                                    Text("Destination: ${ride.destination}")
+                                    if (ride.note.isNotBlank()) Text("Note: ${ride.note}")
+                                    Text("Status: ${ride.status}  •  Driver: ${ride.driver}")
+                                    var expanded by remember { mutableStateOf(false) }
+                                    Box {
+                                        OutlinedButton(onClick = { selectedRide = index; expanded = true }) { Text("Assign driver") }
+                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                            drivers.forEach { driver ->
+                                                DropdownMenuItem(text = { Text(driver) }, onClick = {
+                                                    rides[index] = ride.copy(driver = driver, status = "Assigned")
+                                                    expanded = false
+                                                })
+                                            }
+                                        }
+                                    }
+                                    OutlinedButton(onClick = { rides[index] = ride.copy(status = "Completed") }) { Text("Mark completed") }
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        Text("Driver workspace", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        InfoCard("Assigned trips", "This prototype shows the admin assignment flow only. A secure driver login and live trip updates will be connected in the production version.")
+                        rides.filter { it.driver != "Not assigned" }.forEach { ride ->
+                            InfoCard("${ride.pickup} → ${ride.destination}", "${ride.passenger} • ${ride.phone} • ${ride.status}")
+                        }
+                    }
+                }
+                Text("TETRA CAB SERVICE • Ekpoma, Edo State", color = Color.Gray, fontSize = 12.sp)
+            }
         }
     }
-    private fun sendRequest() {
-        val n = name.text.toString().trim()
-        val p = phone.text.toString().trim()
-        val from = pickup.text.toString().trim()
-        val to = destination.text.toString().trim()
-        if (n.isEmpty() || p.isEmpty() || from.isEmpty() || to.isEmpty()) {
-            Toast.makeText(this, "Complete your name, phone, pickup and destination.", Toast.LENGTH_LONG).show()
-            return
+}
+
+@Composable
+fun InfoCard(title: String, body: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(body, color = Color.DarkGray)
         }
-        val msg = "*NEW TETRA CAB RIDE REQUEST*\n" +
-            "Service: ${service.selectedItem}\nPassenger: $n\nPhone: $p\nPickup: $from\n" +
-            "Destination: $to\nDate: ${date.text}\nTime: ${time.text}\n" +
-            "Passengers: ${passengers.text}\nExtra details: ${notes.text}\n\nPlease contact me to confirm."
-        val url = "https://wa.me/$adminWhatsApp?text=${Uri.encode(msg)}"
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 }
